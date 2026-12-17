@@ -1,0 +1,124 @@
+# Hunt: falsa atualização do navegador até ransomware (caso CNA)
+
+**Relatório:** [caso CNA / Phoenix Locker](../relatorios/2026-11-cna-phoenix-locker.md) · **Plataforma:** Microsoft Defender XDR (KQL)
+
+## Hipótese
+
+Um usuário executou uma falsa atualização do navegador, e o atacante usa ferramentas legítimas para exfiltrar dados e apagar cópias de sombra antes de cifrar.
+
+| Consulta | Etapa | ATT&CK | Tabela |
+|---|---|---|---|
+| B1 | Busca retroativa por hash | – | DeviceFileEvents, DeviceProcessEvents, DeviceImageLoadEvents |
+| B2 | Busca retroativa por rede | T1071.001 | DeviceNetworkEvents |
+| B3 | Entrada: falsa atualização | T1204.002, T1059.007, T1059.001, T1218.005 | DeviceProcessEvents |
+| B4 | Fim: exfiltração e cópias de sombra | T1567.002, T1490 | DeviceProcessEvents |
+| B5 | Entrada: comando colado na janela Executar | T1204.004 | DeviceRegistryEvents |
+| B6 | Impacto: vestígios do Phoenix Locker | T1486 | DeviceFileEvents |
+
+## Limitações
+
+- A busca avançada do Defender guarda só 30 dias. Para 90 dias, rode a mesma lógica no Sentinel ou no SIEM.
+- Os IOCs de rede são de 2021 e podem ter mudado de dono. Um resultado é ponto de partida para investigar, não confirmação de ataque.
+- Os valores abaixo aparecem **sem neutralização**, porque a consulta precisa deles assim.
+- As consultas não foram executadas em um ambiente com dados reais.
+
+## B1. Hashes do Anexo A
+
+Todos os 14 hashes de arquivo do Anexo A.
+
+```kql
+let sha256 = dynamic([
+    "008ec79765325200361d9c93ac35edd430f8b17894ff843268caa5acd6224549",
+    "d7e3342f316d783e4ae6447837173bfe060aaaef37553b9d67719653213bc868",
+    "6a7f477dcf96c2b648a3de66ea331e984305a4bc80571282b183713ae82613a2",
+    "1526fc970cdb0e5a69f0ca2284d12312c6f7c9d0e77aa264aa4260411a4f03e7",
+    "90dfa6dfd55f6db1f79016f69047265e2a3cb42d9e7a74a5142918c04a3b1cec"
+]);
+let sha1 = dynamic([
+    "3cb0cb07cc2542f1d98060adccda726ea865db98", "509833d7724f49a03dadd5668610d464593322b7",
+    "5455f9e07d45f3f9cca6eadc95b75858cda7ee87", "e8d485259e64fd375e03844c03775eda40862e1c",
+    "d2e5fa5510484e99041ed8a4f16acfa40f7a78f6"
+]);
+let md5 = dynamic([
+    "92726558efc81ee1ace4036b43fa003b", "d9eed5c4fa18ee594f7d3edf5d0ce5bf",
+    "7a0a3e5189f78565b48c36ca226f223a", "cf3e421ab7f5ce169d12d24873c30e84"
+]);
+union DeviceFileEvents, DeviceProcessEvents, DeviceImageLoadEvents
+| where Timestamp > ago(30d)
+| where SHA256 in (sha256) or SHA1 in (sha1) or MD5 in (md5)
+| project Timestamp, DeviceName, AccountName, FileName, FolderPath, SHA256
+```
+
+## B2. Domínios e IPs do Anexo A
+
+Os dois `.onion` e a URL do Telegram só aparecem em logs de proxy; procurar lá.
+
+```kql
+let dominios = dynamic(["cutyoutube.com", "onlinemoula.com", "bingoshow.xyz",
+    "bingoshowxyz.com", "ddb4a151.news.pocketstay.com"]);
+let ips = dynamic(["84.38.183.101", "84.38.181.252", "84.38.181.217", "84.38.182.200",
+    "79.110.52.138", "130.0.233.178", "38.135.122.163", "80.92.205.205"]);
+DeviceNetworkEvents
+| where Timestamp > ago(30d)
+| where RemoteIP in (ips) or RemoteUrl has_any (dominios)
+| project Timestamp, DeviceName, InitiatingProcessFileName, RemoteIP, RemoteUrl
+```
+
+## B3. Entrada: falsa atualização
+
+Script ou instalador aberto pelo navegador ou pelo Explorer a partir de Downloads ou Temp, e PowerShell ou mshta com URL ou comando codificado.
+
+```kql
+DeviceProcessEvents
+| where Timestamp > ago(30d)
+| where FileName in~ ("wscript.exe", "cscript.exe", "mshta.exe", "powershell.exe", "pwsh.exe", "msiexec.exe")
+| where InitiatingProcessFileName in~ ("chrome.exe", "msedge.exe", "firefox.exe", "explorer.exe")
+| where ProcessCommandLine matches regex @"(?i)\\(Downloads|Temp)\\.*\.(js|jse|vbs|hta|msi|msix)\b"
+    or (FileName in~ ("mshta.exe", "powershell.exe", "pwsh.exe")
+        and ProcessCommandLine matches regex @"(?i)(https?://|-enc|iex|invoke-expression|downloadstring)")
+| project Timestamp, DeviceName, AccountName, ProcessCommandLine, InitiatingProcessFileName
+```
+
+## B4. Fim do ataque: MEGAsync e cópias de sombra
+
+Comportamento, não IOC: revisar cada resultado no contexto. MEGAsync só em servidores (em estação gera ruído); vssadmin em qualquer máquina.
+
+```kql
+let servidores = DeviceInfo | where DeviceType == "Server" | distinct DeviceId;
+DeviceProcessEvents
+| where Timestamp > ago(30d)
+| where (FileName =~ "MEGAsync.exe" and DeviceId in (servidores))
+    or (FileName =~ "vssadmin.exe" and ProcessCommandLine has_all ("delete", "shadows"))
+| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine
+// Rede (servidores): DeviceNetworkEvents | where DeviceId in (servidores)
+// | where RemoteUrl has_any ("mega.nz", "mega.co.nz", "mega.io")
+```
+
+## B5. Entrada: comando colado na janela Executar
+
+Variante em que a página pede ao usuário que cole um comando (Win+R). O Windows guarda o histórico em RunMRU.
+
+```kql
+DeviceRegistryEvents
+| where Timestamp > ago(30d)
+| where RegistryKey has @"\Explorer\RunMRU"
+| where RegistryValueData matches regex @"(?i)(powershell|mshta|curl|https?://|iex|-enc)"
+| project Timestamp, DeviceName, InitiatingProcessAccountName, RegistryValueData
+```
+
+## B6. Vestígios do Phoenix Locker e certificado
+
+```kql
+DeviceFileEvents
+| where Timestamp > ago(30d)
+| where FileName endswith ".phoenix" or FileName =~ "PHOENIX-HELP.txt"
+| project Timestamp, DeviceName, InitiatingProcessFileName, FolderPath, FileName
+// Certificado: DeviceFileCertificateInfo | where Timestamp > ago(30d)
+// | where Signer has "SATURDAY CITY LIMITED"
+```
+
+## Se encontrar algo
+
+1. Confirmar o contexto: usuário, processo pai, origem do arquivo e horário.
+2. Em resultado de B3 ou B5, seguir o playbook de triagem da seção 8 do relatório.
+3. Em resultado de B4 ou B6, tratar como incidente de severidade alta e isolar a máquina pelo EDR.
