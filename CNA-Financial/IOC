@@ -1,0 +1,32 @@
+tipo,valor,contexto,fonte,data,confianca,origem,validade
+sha256,008ec79765325200361d9c93ac35edd430f8b17894ff843268caa5acd6224549,"Phoenix Locker, amostra ligada ao ataque à CNA",[17][18][20],03/2021,Alta (Phoenix); Média (vínculo com a CNA),OBS,Permanente
+sha1,3cb0cb07cc2542f1d98060adccda726ea865db98,Mesma amostra do SHA256 acima,[18],03/2021,Média (fonte única),OBS,Permanente
+certificado,SATURDAY CITY LIMITED,"Assinatura digital do Phoenix Locker (20/03/2021); o nome sozinho é indicador fraco",[19],04/2021,Média,OBS,Até revogação
+url,hxxps://t[.]me/phdecrypt,Contato na nota PHOENIX-HELP,[19],04/2021,Média,OBS,Retroativa
+dominio,cutyoutube[.]com,C2 do Cobalt Strike,[9],1T/2021,Média,CON,Retroativa
+dominio,onlinemoula[.]com,C2 do Cobalt Strike,[9],1T/2021,Média,CON,Retroativa
+dominio,bingoshow[.]xyz,Site de vítimas do Hades,[9],1T/2021,Média,CON,Retroativa
+dominio,bingoshowxyz[.]com,Site de vítimas do Hades,[9],1T/2021,Média,CON,Retroativa
+dominio,ddb4a151[.]news[.]pocketstay[.]com,C2 do SocGholish,[9],1T/2021,Média,CON,Retroativa
+onion,5lyi3c7x3ioakru4[.]onion,Site de vítimas do Hades (Tor),[9],1T/2021,Média,CON,Retroativa
+onion,o76s3m7l5ogig4u5[.]onion,Site de vítimas do Hades (Tor),[9],1T/2021,Média,CON,Retroativa
+md5,92726558efc81ee1ace4036b43fa003b,Cobalt Strike disfarçado de Corel Draw,[9],1T/2021,Média,CON,Permanente
+sha1,509833d7724f49a03dadd5668610d464593322b7,Cobalt Strike disfarçado de Corel Draw,[9],1T/2021,Média,CON,Permanente
+sha256,d7e3342f316d783e4ae6447837173bfe060aaaef37553b9d67719653213bc868,Cobalt Strike disfarçado de Corel Draw,[9],1T/2021,Média,CON,Permanente
+md5,d9eed5c4fa18ee594f7d3edf5d0ce5bf,SocGholish (falsa atualização do Chrome),[9],1T/2021,Média,CON,Permanente
+sha1,5455f9e07d45f3f9cca6eadc95b75858cda7ee87,SocGholish (falsa atualização do Chrome),[9],1T/2021,Média,CON,Permanente
+sha256,6a7f477dcf96c2b648a3de66ea331e984305a4bc80571282b183713ae82613a2,SocGholish (falsa atualização do Chrome),[9],1T/2021,Média,CON,Permanente
+md5,7a0a3e5189f78565b48c36ca226f223a,"Hades, amostra 1",[9],1T/2021,Média,CON,Permanente
+sha1,e8d485259e64fd375e03844c03775eda40862e1c,"Hades, amostra 1 ([8]: variante Cypherpunk)",[9],1T/2021,Média,CON,Permanente
+sha256,1526fc970cdb0e5a69f0ca2284d12312c6f7c9d0e77aa264aa4260411a4f03e7,"Hades, amostra 1",[9],1T/2021,Média,CON,Permanente
+md5,cf3e421ab7f5ce169d12d24873c30e84,"Hades, amostra 2",[9],1T/2021,Média,CON,Permanente
+sha1,d2e5fa5510484e99041ed8a4f16acfa40f7a78f6,"Hades, amostra 2",[9],1T/2021,Média,CON,Permanente
+sha256,90dfa6dfd55f6db1f79016f69047265e2a3cb42d9e7a74a5142918c04a3b1cec,"Hades, amostra 2",[9],1T/2021,Média,CON,Permanente
+ip,84[.]38[.]183[.]101,Usado em ataques do Hades,[9],1T/2021,Média,CON,Retroativa
+ip,84[.]38[.]181[.]252,Hospedava site de vítimas do Hades,[9],1T/2021,Média,CON,Retroativa
+ip,84[.]38[.]181[.]217,C2 do Cobalt Strike,[9],1T/2021,Média,CON,Retroativa
+ip,84[.]38[.]182[.]200,C2 do Cobalt Strike,[9],1T/2021,Média,CON,Retroativa
+ip,79[.]110[.]52[.]138,C2 do SocGholish,[9],1T/2021,Média,CON,Retroativa
+ip,130[.]0[.]233[.]178,C2 do SocGholish,[9],1T/2021,Média,CON,Retroativa
+ip,38[.]135[.]122[.]163,Proxy SOCKS reverso,[9],1T/2021,Média,CON,Retroativa
+ip,80[.]92[.]205[.]205,Usado em ataques do Hades,[9],1T/2021,Média,CON,Retroativa
