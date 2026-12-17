@@ -6,10 +6,6 @@
 
 `MITRE ATT&CK` · `MITRE ATLAS` · `SSVC` · `ICD 203` · `NIST CSF 2.0`
 
-<p align="center">
-  <img src="assets/capa.png" alt="Capa: um agente de IA conectado a e-mail, agenda, mensagens, memórias, tokens e arquivos, com um atacante alcançando o agente" width="600">
-</p>
-
 ## Sumário
 
 1. [Resumo executivo](#1-resumo-executivo)
