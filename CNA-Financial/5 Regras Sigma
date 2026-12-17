@@ -1,1 +1,171 @@
 
+title: Comando suspeito colado na janela Executar (RunMRU)
+id: 4c38c0e6-9afc-40c5-a45e-b17a971c9ca2
+status: experimental
+description: >
+    Detecta comandos com PowerShell, mshta, curl ou URL gravados no histórico da janela Executar.
+    É a variante da falsa atualização em que a página pede ao usuário que cole um comando (Win+R).
+references:
+    - https://attack.mitre.org/techniques/T1204/004/
+author: Vitoria Lacerda
+date: 2026-12-17
+tags:
+    - attack.execution
+    - attack.t1204.004
+logsource:
+    category: registry_set
+    product: windows
+detection:
+    selection_chave:
+        TargetObject|contains: '\Explorer\RunMRU\'
+    selection_comando:
+        Details|contains:
+            - 'powershell'
+            - 'mshta'
+            - 'curl'
+            - 'http://'
+            - 'https://'
+            - '-enc'
+    condition: all of selection_*
+falsepositives:
+    - Equipe de TI que usa a janela Executar para abrir PowerShell ou URLs internas
+level: medium
+
+
+
+
+
+
+title: Script ou instalador baixado executado a partir do navegador ou do Explorer
+id: e5592d16-476b-4578-8177-743f4050159f
+status: experimental
+description: >
+    Detecta wscript, cscript, mshta ou msiexec abrindo um arquivo em Downloads ou Temp,
+    com navegador ou Explorer como processo pai. É o padrão da falsa atualização de navegador.
+references:
+    - https://redcanary.com/threat-detection-report/threats/socgholish/
+author: Vitoria Lacerda
+date: 2026-12-17
+tags:
+    - attack.execution
+    - attack.t1204.002
+    - attack.t1059.007
+    - attack.t1218.005
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection_processo:
+        Image|endswith:
+            - '\wscript.exe'
+            - '\cscript.exe'
+            - '\mshta.exe'
+            - '\msiexec.exe'
+    selection_pai:
+        ParentImage|endswith:
+            - '\chrome.exe'
+            - '\msedge.exe'
+            - '\firefox.exe'
+            - '\explorer.exe'
+    selection_pasta:
+        CommandLine|contains:
+            - '\Downloads\'
+            - '\Temp\'
+    selection_extensao:
+        CommandLine|contains:
+            - '.js'
+            - '.vbs'
+            - '.hta'
+            - '.msi'
+    condition: all of selection_*
+falsepositives:
+    - Instaladores .msi legítimos baixados pelo usuário
+    - Scripts administrativos abertos a partir de Downloads
+level: medium
+
+
+
+
+
+title: Execução do MEGAsync
+id: 8b6356e0-ea4b-4903-a17c-4c4f3eb0129f
+status: experimental
+description: >
+    Detecta a execução do cliente MEGAsync, usado para exfiltrar dados no ataque à CNA em 2021.
+    O programa é legítimo: aplique a regra só a servidores, onde ele não deveria existir.
+references:
+    - https://agportal-s3bucket.s3.amazonaws.com/databreach/BreachM10476.pdf
+author: Vitoria Lacerda
+date: 2026-12-17
+tags:
+    - attack.exfiltration
+    - attack.t1567.002
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        Image|endswith: '\MEGAsync.exe'
+    condition: selection
+falsepositives:
+    - Uso autorizado do MEGA
+    - Estações de trabalho, se a regra não for limitada a servidores
+level: medium
+
+
+
+
+
+title: Arquivos do ransomware Phoenix Locker
+id: 0268aa88-57ed-4e11-beab-fc42a4f26765
+status: experimental
+description: Detecta a criação da nota de resgate ou de arquivos com a extensão do Phoenix Locker.
+references:
+    - https://bleepingcomputer.com/news/security/insurance-giant-cna-hit-by-new-phoenix-cryptolocker-ransomware/
+author: Vitoria Lacerda
+date: 2026-12-17
+tags:
+    - attack.impact
+    - attack.t1486
+logsource:
+    category: file_event
+    product: windows
+detection:
+    selection_nota:
+        TargetFilename|endswith: '\PHOENIX-HELP.txt'
+    selection_extensao:
+        TargetFilename|endswith: '.phoenix'
+    condition: 1 of selection_*
+falsepositives:
+    - Programas legítimos que usem a extensão .phoenix
+level: high
+
+
+
+
+title: Cópias de sombra apagadas com vssadmin
+id: f20e0633-aa8b-4b0c-b0cf-f9b286d6c966
+status: experimental
+description: >
+    Detecta vssadmin apagando cópias de sombra, comportamento da família Hades/Phoenix
+    pouco antes da cifragem.
+references:
+    - https://sentinelone.com/labs/sanctions-be-damned-from-dridex-to-macaw-the-evolution-of-evil-corp/
+author: Vitoria Lacerda
+date: 2026-12-17
+tags:
+    - attack.impact
+    - attack.t1490
+logsource:
+    category: process_creation
+    product: windows
+detection:
+    selection:
+        Image|endswith: '\vssadmin.exe'
+        CommandLine|contains|all:
+            - 'delete'
+            - 'shadows'
+    condition: selection
+falsepositives:
+    - Software de backup ou rotina administrativa de liberação de espaço
+level: high
