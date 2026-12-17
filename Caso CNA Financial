@@ -1,0 +1,290 @@
+# Relatório de CTI: o ataque de ransomware à CNA Financial (Phoenix Locker)
+
+**TLP: CLEAR** | Uso técnico: Blue Team, SOC, Service Desk e TI
+
+> Versão de portfólio, só com fontes públicas. A numeração das referências é a do relatório original, por isso há saltos.
+
+**Material relacionado:** [IOCs (Anexo A)](../iocs/2026-11-cna-phoenix-locker.csv) · [Consultas KQL (Anexo B)](../hunting/2026-11-cna-phoenix-locker.md) · [Regras Sigma](../deteccoes/sigma/) · [Layer ATT&CK](../attack-layers/cna-phoenix-locker.json)
+
+## 1. Resumo executivo
+
+Em março de 2021 a seguradora americana CNA Financial foi atacada com o ransomware **Phoenix Locker**: o atacante entrou por uma falsa atualização de navegador, ficou 16 dias na rede sem ser detectado, copiou dados para a nuvem Mega e cifrou os sistemas. Como a CNA publicou a cadeia completa, o caso serve de modelo para ataques equivalentes contra outras empresas.
+
+Quem fez: provavelmente o grupo russo **Evil Corp**, sancionado pelos EUA em 2019 e em 2024 [6][24] (confiança moderada; ver seção 3).
+
+**Por que importa em 2026:** o caso de 2021 não ficou no passado. O grupo trocou de ransomware, mas não de porta de entrada: ao longo de 2024 ainda entrava pela falsa atualização do navegador e foi visto implantando o LockBit até o 2º trimestre daquele ano [39]. A principal ferramenta desse golpe, o SocGholish, foi derrubada pela polícia em junho de 2026, mas outros grupos copiam a técnica [12]. O nome do ransomware muda; a entrada que as empresas precisam barrar é a mesma de 2021.
+
+| Ponto | Resumo |
+|---|---|
+| Ataque à CNA | Um funcionário executou uma falsa atualização do navegador (05/03/2021). O atacante roubou credenciais, se moveu pela rede, copiou dados de 3 servidores, desligou a segurança e apagou backups antes de cifrar [1]. |
+| Impacto | Mais de 15.000 dispositivos cifrados (fonte anônima) [2], dados de 75.349 pessoas copiados [3] e operação normalizada só em 13/05/2021 [4]. Resgate de US$ 40 milhões reportado pela Bloomberg, não confirmado pela CNA [5]. |
+| Risco para outras empresas | **Alto, pelo impacto.** Numa empresa com milhares de estações, é provável que alguém caia numa falsa atualização em 12 meses. Um ataque completo, até os sistemas serem cifrados, é menos provável, mas não descartado (seção 7). |
+| 3 ações prioritárias | (1) GPO que abre scripts no Bloco de Notas (72 h) e bloqueio de "atualizações" baixadas pelo navegador (30 dias); (2) bloqueio do MEGAsync e de nuvens não aprovadas (72 h); (3) teste de restauração dos backups (30 dias). |
+
+## 2. Como o trabalho foi feito
+
+| Etapa do ciclo | O que foi feito |
+|---|---|
+| 1. Planejamento | O trabalho parte de quatro perguntas (PIRs), respondidas na tabela seguinte. Objetivo: tirar de um caso real de ransomware bem-sucedido lições para outras empresas. Casos avaliados: BancoEstado (Chile, 2020, REvil) [37] e ICBC FS (EUA, 2023, LockBit) [38], ambos bancos, mas sem cadeia de ataque publicada pela vítima. A CNA foi escolhida porque a vítima documentou a cadeia completa [1]. |
+| 2. Coleta | 33 fontes abertas: vítima, governo, imprensa, empresas de segurança, MITRE ATT&CK, bases de vulnerabilidades (NVD, KEV da CISA) e repositórios de análise de malware (acesso em 21–22/11/2026). Dark web: coleta indireta, por relatórios que descrevem a infraestrutura do grupo; acesso direto a fóruns fica na proposta da seção 9. |
+| 3. Processamento | Nota de confiança por fonte (Admiralty Code: a letra avalia a fonte, o número avalia a informação; A1 é a melhor). Cada fato marcado como [OBS], visto no ataque à CNA, ou [CON], do grupo em outros ataques, e mapeado no MITRE ATT&CK. |
+| 4. Análise | Autoria com ACH e Diamond Model (seção 3); vieses na seção 6; cenários com a escala ICD 203: provável ≈ 55–80%, chance equilibrada ≈ 45–55%, improvável ≈ 20–45%. Confiança (baixa, moderada, alta) informada à parte da probabilidade, como pede a ICD 203. |
+| 5. Disseminação | TLP:CLEAR, com ações separadas por equipe (seção 8). |
+| 6. Feedback | As lacunas (seção 6) definem as perguntas da próxima versão. |
+
+| PIR | Resposta e confiança | Onde |
+|---|---|---|
+| PIR 1 – Quem é o ator? | Provavelmente o Evil Corp (INDRIK SPIDER / GOLD DRAKE), grupo russo com motivação financeira e sancionado pelos EUA. Atuou como afiliado de outros ransomwares (LockBit; RansomHub até este sair do ar, em abril de 2025); a afiliação atual é desconhecida. Confiança moderada (teto; ver seção 3). | Seção 3 |
+| PIR 2 – Como foi o ataque? | Falsa atualização, 16 dias na rede, exfiltração e cifragem. Confiança alta. | Seções 1 e 4 |
+| PIR 3 – Quais IOCs e CVEs tratar? | Hash da amostra do Phoenix Locker, extensão .phoenix e nota PHOENIX-HELP.txt; 31 IOCs atômicos no Anexo A (4 da amostra do Phoenix e 27 de ataques do grupo em 2021), com consultas de busca no Anexo B; MEGAsync e vssadmin tratados como comportamento. Nenhuma CVE no ataque à CNA (engenharia social), mas patch segue necessário no quadro geral (seção 5); duas CVEs históricas do grupo, ambas já corrigidas ou mitigadas. | Seção 5 e Anexos A e B |
+| PIR 4 – O que isso significa para outras empresas? | Risco alto pelo impacto. Uma tentativa de entrada é provável em 12 meses numa empresa com milhares de estações, porque o golpe não depende de falha de software e segue em uso [12]. Um ataque completo fica entre improvável e chance equilibrada, conforme os controles de cada empresa (seção 6). | Seções 6, 7 e 8 |
+
+| Fonte (Admiralty Code) | Nota | Observação |
+|---|---|---|
+| [1] Notificação legal da CNA (08/07/2021) | B2 | A mais detalhada, mas escrita pela própria vítima. |
+| [2]–[4], [11] BleepingComputer | B2 / B3 | B3 no que veio de fonte anônima (15.000 dispositivos, vínculo com o Evil Corp). |
+| [5] Cybersecurity Dive (cita Bloomberg) | B3 | Valor do resgate vem só da Bloomberg; também cita um analista da Recorded Future. |
+| [6], [24] Tesouro dos EUA (OFAC) | A1 | Documentos oficiais de sanção (2019 e 2024). |
+| [7]–[10], [12], [13] CrowdStrike, SentinelLabs, Sophos, Proofpoint, Red Canary | B2 | Análises técnicas. [9] e [10] são da Secureworks, hoje Sophos: [9] (2021) atribuía o Hades ao GOLD WINTER; [10] aposentou esse grupo e atribui Hades e Phoenix ao GOLD DRAKE (Evil Corp). |
+| [17] Trellix; [18] Joe Sandbox; [19] BlackBerry | B2 | Hash, certificado e nota do Phoenix Locker. [18] é análise automática de sandbox; [19] hoje redireciona. |
+| [20] Post de Lawrence Abrams (BleepingComputer) | B3 | Liga a amostra do hash ao ataque à CNA; fonte única. |
+| [21] NCC Group; [22] Mandiant | B2 | Análises técnicas da origem do WastedLocker e da troca para o LockBit. |
+| [23] BushidoToken (blog de analista) | B3 | Repassa achados da Microsoft e da GuidePoint sobre o Evil Corp como afiliado do RansomHub. |
+| [25] MITRE ATT&CK | A2 | Base pública de referência; IDs conferidos em 22/11/2026. |
+| [26] Intel 471 (via Kiteworks) | B3 | Números de fornecedor repassados por terceiros. |
+| [29] Proofpoint; [30] Trend Micro ZDI; [33] Google GTIG | B2 | Relatórios técnicos de exploração de vulnerabilidades. |
+| [31] BleepingComputer (03/12/2025) | B2 | Correção silenciosa do CVE-2025-9491, relatada pela ACROS Security. |
+| [32] NVD e catálogo KEV da CISA | A1 | Notas CVSS e status de exploração conhecida. |
+| [34] GuidePoint Security | B2 | Saída do ar do RansomHub e dispersão dos afiliados (abr/2025). |
+| [37] Security Affairs; [38] ComputerWeekly | B3 | Usadas só na escolha do caso; ransomware atribuído por fontes anônimas. |
+| [39] CrowdStrike | B2 | Entrada por falsa atualização e uso do LockBit pelo grupo em 2024. |
+| [40] CISA, FBI, MS-ISAC e ACSC (AA23-325A) | A1 | Alerta oficial; afiliados do LockBit 3.0 explorando o Citrix Bleed. |
+
+## 3. Quem atacou
+
+| Item | Descrição [CON] |
+|---|---|
+| Nomes | Evil Corp, também INDRIK SPIDER (CrowdStrike), GOLD DRAKE (Secureworks, hoje Sophos), Manatee Tempest (Microsoft) e UNC2165 (Mandiant) [25]. |
+| MITRE ATT&CK [25] | Grupo: **Indrik Spider, G0119** (nomes associados: Evil Corp, Manatee Tempest, DEV-0243 e UNC2165). Softwares ligados ao grupo no ATT&CK: Dridex S0384, BitPaymer S0570, WastedLocker S0612, Cobalt Strike S0154, Mimikatz S0002, PsExec S0029, Empire S0363 e Donut S0695. SocGholish é S1124, operado por Mustard Tempest (G1020); segundo o ATT&CK, o acesso é vendido ao G0119. LockBit 2.0 (S1199), LockBit 3.0 (S1202) e RansomHub (S1212) têm ID, mas o ATT&CK não os liga ao G0119; o vínculo vem de [22] e [23]. Hades, Phoenix Locker e Macaw não têm ID. |
+| Histórico e motivação | Criador do trojan bancário Dridex; o líder, Maksim Yakubets, trabalhava para o FSB [6]. Troca o nome do ransomware (WastedLocker → Hades → Phoenix) para driblar sanções; linha do tempo abaixo. |
+| Forma de atuar | Ataques manuais contra empresas grandes: cifra os dados e ameaça vazá-los. Desde 2022, também atua como afiliado de ransomwares de terceiros, o que esconde a autoria e facilita receber resgate [22][23]. O RansomHub saiu do ar em abril de 2025 [34]; não sabemos a que programa o grupo se afiliou depois. |
+
+| Data | Evento do grupo | Fonte |
+|---|---|---|
+| Jul/2014 | Começa a operar o trojan bancário Dridex. | [21] |
+| 2017 | Passa ao ransomware com o BitPaymer (S0570). | [21] |
+| 05/12/2019 | EUA sancionam o Evil Corp e o líder, Maksim Yakubets; acusação formal contra Yakubets e Igor Turashev e recompensa de US$ 5 milhões. | [6] |
+| Mai/2020 | Surge o WastedLocker (S0612), primeira troca de nome depois das sanções; acesso pelo SocGholish. | [21] |
+| Dez/2020 | Surge o Hades, versão de 64 bits do WastedLocker. | [7][9] |
+| Mar/2021 | Phoenix Locker, Hades reempacotado, usado contra a CNA. | [2][8] |
+| 2021 | Macaw Locker, do mesmo código do Hades. | [8] |
+| 02/06/2022 | Mandiant liga o UNC2165 ao Evil Corp e mostra que ele passou a usar o LockBit para driblar sanções. | [22] |
+| 1º sem/2024 | CrowdStrike vê o INDRIK SPIDER (Evil Corp) entrar por falsa atualização do navegador ao longo de 2024 e implantar o LockBit em incidente do 2º trimestre. | [39] |
+| Jul/2024 | Microsoft vê o Manatee Tempest (Evil Corp) instalando o RansomHub depois de infecção pelo SocGholish. | [23] |
+| 01/10/2024 | EUA, Reino Unido e Austrália sancionam novos membros; os EUA acusam Aleksandr Ryzhenkov, braço direito de Yakubets, que o Reino Unido identifica como afiliado do LockBit. | [11][24] |
+| Abr/2025 | O RansomHub sai do ar depois de conflito interno; afiliados migram para outras operações. Destino do Evil Corp desconhecido. | [34] |
+| Jun/2026 | Operação Endgame derruba a infraestrutura do SocGholish; outros grupos seguem com o golpe da falsa atualização. | [12] |
+
+**Atividade recente e contexto regional.** Depois de 2022, o grupo deixou de usar ransomware próprio e passou a atuar como afiliado do LockBit e do RansomHub [22][23], sem trocar a porta de entrada: em 2024 ainda chegava pela falsa atualização, tanto antes do LockBit (2º tri) [39] quanto antes do RansomHub (jul/2024) [23]. É essa continuidade que liga o caso CNA ao presente. O RansomHub saiu do ar em abril de 2025 e seus afiliados se dispersaram para outras operações [34]; nenhuma fonte aberta diz para onde foi o Evil Corp. Por isso, um ataque do Evil Corp hoje pode aparecer com outro nome de ransomware, e a pista mais confiável é a entrada por falsa atualização. Na América Latina, os vazamentos publicados por grupos de ransomware passaram de mais de 250 em 2024 para mais de 450 em 2025 [26]. Nenhuma fonte aberta atribui ao Evil Corp ataques a bancos na América Latina; isso está registrado como lacuna (seção 6).
+
+**Diamond Model:** Adversário: provável Evil Corp (confiança moderada). Capacidade: falsa atualização, roubo de credenciais e Phoenix Locker [OBS]; Cobalt Strike e Mimikatz [CON]. Infraestrutura: site legítimo invadido e conta na nuvem Mega [OBS]. Vítima: grande seguradora dos EUA. Eixo sociopolítico: lucro com resgate e extorsão, sem sinal de motivação setorial. Eixo técnico: a falsa atualização atinge quem visitar o site invadido, então a vítima é escolhida por oportunidade e porte, não por setor. Para outras empresas, o risco maior é de ataque oportunista, não planejado contra elas.
+
+**Por que "provável" e não "certo" (ACH):** H1, foi o Evil Corp; H2, outro grupo usou o código; H3, alguém se passou pelo grupo. A matriz cruza cada evidência com as três hipóteses (C = consistente, I = inconsistente, N = neutra). A coluna Peso combina a credibilidade da fonte com a força da evidência.
+
+| Evidência | Peso | H1: Evil Corp | H2: outro grupo usou o código | H3: falsa atribuição |
+|---|---|:-:|:-:|:-:|
+| Notícia liga o Phoenix ao Evil Corp por semelhança de código (fonte anônima) [2][4] | Baixo (B3) | C | C | C |
+| CrowdStrike e Mandiant atribuem as operações do Hades, base do Phoenix, ao Evil Corp (INDRIK SPIDER / UNC2165) [7][22] | Médio (B2) | C | I | N |
+| Sophos (ex-Secureworks) atribui Hades e Phoenix ao GOLD DRAKE (Evil Corp) [10]; o GOLD WINTER [9] foi aposentado em ago/2021, com a nova atribuição em confiança moderada | Médio (B2) | C | I | N |
+| Nenhuma fonte registra venda ou vazamento do código | Baixo (ausência de evidência) | C | I | N |
+| O ransomware veio com nome novo e sem menção ao Evil Corp [2]; o grupo troca de nome para driblar sanções [22], e quem quisesse se passar por ele perderia a chance de receber resgate | Alto | C | N | I |
+| Falsa atualização, 16 dias na rede e exfiltração para nuvem: compatível com ataques manuais de grandes grupos (não diagnóstica) | — | C | C | C |
+| **Total de inconsistências (I)** | | **0** | **3** | **1** |
+
+**Leitura da matriz.** No ACH contam as inconsistências: vence a hipótese com menos evidência contra ela, não a com mais evidência a favor. H1 não tem nenhuma inconsistência; H2 soma três e H3, uma. H3 cai pelo peso: o atacante escondeu o vínculo com o Evil Corp em vez de exibi-lo, o contrário do que faria quem quisesse se passar pelo grupo. H2 perde porque três fornecedores (CrowdStrike, Mandiant e Sophos) ligam o Hades ao Evil Corp, a Sophos liga também o Phoenix, e ninguém registrou venda ou vazamento do código. A notícia de fonte anônima favorece H1, mas pesa pouco, e a última linha vale para as três hipóteses, então não entra na decisão. A contra-atribuição pesa mais do que a matriz mostra. De dezembro de 2020 a março de 2021, janela que inclui o ataque à CNA, a Secureworks (hoje Sophos) tratava os incidentes do Hades como obra de um grupo distinto, o GOLD WINTER, por causa de táticas e infraestrutura próprias [9]. Em agosto de 2021 revisou a posição e passou a atribuir Hades e Phoenix ao GOLD DRAKE (Evil Corp), mas com confiança moderada. O perfil só diz que o GOLD WINTER foi "aposentado" e não explica a fusão [10]. Hoje nenhuma fonte técnica contraria H1. Mas o fornecedor que acompanhava o Hades na época chegou a separá-lo do Evil Corp e, depois de rever a avaliação, não passou de moderada, e este relatório não pode ter mais confiança do que a fonte em que se apoia. Resultado: H1 é a mais provável, e "moderada" é o teto, não um meio-termo. Já é uma nota generosa, diante dessa revisão, do fato de todas as atribuições virem de fornecedores, da falta de atribuição oficial do ataque à CNA e de a própria CNA ter dito na época não haver nexo confirmado com grupo sancionado [2]. Se surgir evidência nova contra H1, a revisão é para baixa, não para alta.
+
+**Teste de sensibilidade.** As linhas 2 e 3 podem não ser independentes, porque fornecedores citam uns aos outros (relato circular); contadas como uma só, H2 cai para duas inconsistências e o resultado não muda. Já H3 depende de uma única linha: sem ela, H3 empata com H1. É o ponto mais frágil da análise e o primeiro a revisar se surgir evidência nova.
+
+**O que mudaria a avaliação.** Subiria para confiança alta: atribuição oficial (governo dos EUA ou forense da CNA) ligando o ataque ao Evil Corp, ou infraestrutura do ataque coincidindo com a do grupo. Favoreceria H2: prova de venda ou vazamento do código do Hades ou do Phoenix, ou nova análise de fornecedor atribuindo o Phoenix a outro grupo.
+
+## 4. Como o ataque aconteceu (MITRE ATT&CK)
+
+| Data | Ataque à CNA | Fonte |
+|---|---|---|
+| 05/03/2021 | Funcionário executa a falsa atualização do navegador. | [1] |
+| 05–20/03 | Reconhecimento e movimento na rede com ferramentas e credenciais legítimas; dados de 3 servidores copiados para o Mega (data exata não divulgada). | [1] |
+| 20–21/03 | Ferramentas de segurança desligadas, backups destruídos e início da cifragem. | [1] |
+| 21/03/2021 | Cifragem de mais de 15.000 dispositivos (fonte anônima); a CNA detecta o ataque. | [1][2] |
+| 13/05/2021 | Operação normalizada. | [4] |
+
+| Tática | O que aconteceu na CNA [OBS] | ATT&CK | Conhecido do grupo [CON] |
+|---|---|---|---|
+| Acesso inicial | Site legítimo ofereceu falsa atualização do navegador [1] | T1189 | SocGholish, hipótese (seção 6) [8][9] |
+| Execução | Funcionário executou o arquivo [1] | T1204.002 | JavaScript executado pelo wscript (T1059.007), padrão do SocGholish [13] |
+| Persistência e C2 | Persistência em alguns sistemas [1] | Não divulgada (TA0003) | Cobalt Strike (S0154), C2 por HTTPS (T1071.001) [7][9] |
+| Acesso a credenciais | Credenciais elevadas obtidas [1] | Não divulgada (lacuna) | Mimikatz (T1003.001) [9] |
+| Descoberta e mov. lateral | 16 dias de reconhecimento com ferramentas legítimas [1] | Não divulgadas; contas: T1078 | RDP (T1021.001), PsExec (T1569.002) [9] |
+| Coleta e exfiltração | Dados de 3 servidores comprimidos e enviados via MEGAsync [1] | T1039, T1560, T1567.002 | MEGAsync em outros ataques [9] |
+| Evasão de defesas | Arquivo disfarçado de atualização; segurança desligada em 20–21/03 [1] | T1036, T1562.001 | Limpeza de logs (T1070.001) [9] |
+| Impacto | Backups apagados e arquivos cifrados com .phoenix [1][2] | T1490, T1486 | vssadmin delete shadows [8][9] |
+
+## 5. Indicadores (IOCs) e vulnerabilidades (CVEs)
+
+IOCs são vestígios técnicos de um ataque. A CNA não publicou indicadores, mas o hash da amostra do Phoenix Locker ligada ao ataque é público desde março de 2021 [17][18][20]. Os demais são de outros ataques do grupo em 2021 e servem para busca retroativa. Todos os valores estão no [Anexo A](../iocs/2026-11-cna-phoenix-locker.csv); as consultas para a busca estão no [Anexo B](../hunting/2026-11-cna-phoenix-locker.md).
+
+| Indicador | Tipo | Origem | Confiança |
+|---|---|---|---|
+| SHA256 008ec797…acd6224549 | Hash do Phoenix Locker | [17][18][20] 03/2021, amostra ligada à CNA | Alta para Phoenix Locker; Média para o vínculo com a CNA (fonte única B3 [20]) [OBS] |
+| .phoenix | Extensão de arquivo cifrado | [2] 25/03/2021, ataque à CNA | Alta [OBS] |
+| PHOENIX-HELP.txt | Nota de resgate | [2] 25/03/2021, ataque à CNA | Alta [OBS] |
+| HOW-TO-DECRYPT-&lt;ID&gt;.txt | Nota de resgate do Hades | [7][9] 2021, outros ataques do grupo | Média [CON] |
+| Certificado e URL de contato | Assinatura e nota de resgate | [19] 04/2021, amostra do Phoenix | Média [OBS] |
+| 27 IOCs (7 domínios, 12 hashes de 4 arquivos, 8 IPs) | Atômicos | [9] Tabela 1, ataques Hades de 2021 | Média [CON]; rede só retroativa |
+
+**Comportamentos para caça (TTPs).** Não são IOCs: usam ferramentas legítimas, então um alerta só pelo nome gera falso positivo. O que denuncia o ataque é o contexto. Pela Pirâmide da Dor (David Bianco), hashes e IPs são o que o atacante troca com mais facilidade, e TTPs o que mais lhe custa mudar; por isso a detecção da seção 8 se apoia em comportamento, e os IOCs ficam para busca retroativa.
+
+| Comportamento e contexto suspeito | ATT&CK | Origem e confiança |
+|---|---|---|
+| MEGAsync instalado ou executado em servidor, ou upload grande para mega.nz fora do padrão | T1567.002 | [1] ataque à CNA; Alta [OBS] |
+| vssadmin.exe Delete Shadows /All /Quiet (apagar cópias de sombra) | T1490 | [8] família Hades/Phoenix; Média [CON] |
+
+**Por que o MEGAsync saiu da lista de IOCs:** a fonte [1] o cita como meio de exfiltração, mas é um programa legítimo e o domínio mega.nz não é malicioso. Não há hash, domínio ou IP exclusivo do atacante para procurar. Por isso a resposta é bloquear nuvens não aprovadas (seção 8) e alertar pelo contexto.
+
+**CVEs.** No ataque à CNA, nenhuma: o acesso foi por engenharia social [1], e a defesa é controlar o que o usuário executa. Isso vale para o vetor, não para o quadro geral, e não torna o patch secundário, por três motivos. (1) A CNA não divulgou como obteve as credenciais elevadas (lacuna da seção 6), então não dá para descartar escalada de privilégio por falha não corrigida. (2) Como afiliado, o grupo opera dentro de programas cujos afiliados também entram por falhas em equipamentos de borda: afiliados do LockBit 3.0 exploraram o Citrix Bleed (CVE-2023-4966) como acesso inicial, segundo alerta conjunto de CISA e FBI [40]. Não há registro de que o Evil Corp tenha feito isso. (3) Avaliação do analista: com o SocGholish fora do ar [12], quem perde a porta favorita pode passar a comprar acesso, e corretores de acesso inicial vendem justamente VPNs e gateways sem correção (seção 9). Para o ator específico, verifiquei o MITRE ATT&CK (no nível do grupo, o G0119 não tem técnica de exploração nem CVE; T1203 e T1068 aparecem só por meio dos softwares Cobalt Strike e Empire) [25], a NVD e o catálogo KEV da CISA [32] e relatórios de fornecedores [29][30][33]. Encontrei duas CVEs com exploração atribuída ao grupo em outras campanhas. As duas dependem de o usuário abrir um arquivo, o que combina com o perfil de engenharia social, e as duas já têm correção ou mitigação.
+
+| CVE | O que é | CVSS 3.1 | Uso pelo grupo | Status de correção |
+|---|---|---|---|---|
+| CVE-2017-0199 | Office e WordPad executam código ao abrir documento RTF malicioso. | 7,8 (alta); no KEV desde 03/11/2021 [32] | Zero-day usado em spam do Dridex para milhões de destinatários, abr/2017 [29]. | Corrigida pela Microsoft em 11/04/2017 [29]. Verificar se há Office antigo sem atualização. |
+| CVE-2025-9491 | Atalho .lnk do Windows esconde os comandos que executa (era ZDI-CAN-25373). | 7,0 pela ZDI; 7,8 em outras bases [32]. KEV: não confirmado nesta revisão | Trend Micro atribui ao Evil Corp (Water Asena) o uso para distribuir o Raspberry Robin [30]. | Mitigada sem anúncio em atualizações do Windows de 2025 (a partir de junho segundo [31]; novembro segundo outras fontes). A Microsoft não a trata como vulnerabilidade, e a mitigação só exibe o comando oculto, sem removê-lo [31]. |
+
+Verificadas e descartadas: CVE-2021-34473 (ProxyShell) e CVE-2025-8088 (WinRAR) aparecem ligadas ao grupo em agregadores, mas as fontes primárias não citam o Evil Corp nem o UNC2165; o relatório do Google sobre o WinRAR não menciona o grupo [33]. O vínculo entre Raspberry Robin e Evil Corp é avaliação de fornecedores, não fato confirmado.
+
+## 6. O que não sabemos e vieses
+
+Lacunas e erros de raciocínio que poderiam distorcer a análise.
+
+| Lacuna de inteligência | Impacto | Como fechar |
+|---|---|---|
+| Arquivo da falsa atualização não divulgado (SocGholish é só hipótese) | Alto | Pedir hash ou amostra a parceiros (FS-ISAC) |
+| Como as credenciais elevadas foram obtidas | Alto | Relatório forense (não público) |
+| Taxa-base de ransomware por setor e país: esta análise não tem série histórica | Médio | Dados do FS-ISAC e de CSIRTs nacionais; calibrar o PIR 4 |
+| Atividade do Evil Corp na América Latina: nenhuma fonte aberta registra ataque a banco atribuído ao grupo | Médio | Consultar FS-ISAC, CSIRTs nacionais e fornecedores de CTI |
+| Controles de cada empresa (EDR, AppLocker, backup offline) | Alto | Levantamento de cada empresa com TI e Segurança; muda a estimativa do PIR 4 |
+| Afiliação atual do Evil Corp depois do fim do RansomHub (abr/2025) | Médio | Consultar FS-ISAC e fornecedores de CTI; reavaliar o PIR 1 na próxima versão |
+
+| Viés | Risco | Como tratei |
+|---|---|---|
+| Ancoragem | Aceitar "foi o Evil Corp" a partir da primeira notícia, de fonte anônima. | ACH; confiança limitada a moderada. |
+| Confirmação | Supor SocGholish porque o grupo costuma usá-lo. | [OBS] separado de [CON]; registrado como lacuna. |
+| Viés setorial | Achar que só seguradoras são alvo porque a vítima foi uma seguradora. | Acesso inicial é oportunista; a escalada depende do porte, não do setor. |
+| Disponibilidade | Achar o ataque completo mais provável só porque o caso é bem conhecido. | Probabilidade separada por etapa da intrusão (seção 7). |
+| Relato circular | Contar como fontes independentes fornecedores e jornais que repetem a mesma origem (o vínculo Phoenix–Evil Corp nasceu de fonte anônima [2]). | Origem de cada fato rastreada na tabela Admiralty; teste de sensibilidade no ACH (seção 3). |
+| Retrospectiva | Julgar que a CNA "deveria ter visto" o ataque e supor que outra empresa detectaria antes. | Cenários assumem que qualquer empresa pode ficar semanas sem detectar, até confirmar seus controles. |
+
+## 7. Cenários para outras empresas (12 meses)
+
+| Cenário | Probabilidade | O que acontece | Sinal de alerta para o SOC |
+|---|---|---|---|
+| Mais provável | Provável (confiança moderada) | Falsa atualização executada numa estação, sem chegar aos servidores [12]. A estimativa vale para empresas com milhares de estações e vem da exposição (navegação diária e golpe ainda em uso), não de série histórica (seção 6). | wscript ou cscript executando .js baixado pelo navegador; PowerShell ou mshta aberto pela janela Executar com URL ou comando codificado. |
+| Alternativo | Entre improvável e chance equilibrada (confiança baixa: depende dos controles de cada empresa) | Intrusão completa, como na CNA: credenciais de domínio, semanas na rede, cópia da base de clientes e cifragem. | Acesso ao LSASS; PsExec ou RDP saindo de estação; MEGAsync em servidor; EDR parado; vssadmin delete shadows. |
+| Pior caso | Improvável, e só depois do cenário alternativo (confiança baixa) | Sistemas críticos fora do ar (num banco: core bancário, internet banking e SWIFT), vazamento de dados de clientes e pagamento a grupo sancionado. | Pedido de resgate; nome da empresa em site de vazamento ou fórum. |
+| Derivado | Chance equilibrada *se* o incidente for público (confiança moderada) | Golpistas usam o incidente para phishing e falso suporte a clientes e funcionários. | Domínios parecidos com o da empresa; pedidos de troca de senha fora do padrão. |
+
+Os três primeiros cenários são etapas de um mesmo ataque: cada um só acontece se o anterior não for barrado.
+
+**Sinais de mudança.** O cenário alternativo sobe para provável se o SOC confirmar um alerta de Meio (seção 8) ou se aparecerem credenciais de funcionários em logs de infostealer (seção 9). Desce para improvável se o levantamento da seção 6 confirmar EDR em todas as estações, bloqueio de scripts baixados e backup offline com restauração testada.
+
+## 8. O que cada equipe deve fazer
+
+O que cada equipe deve fazer e em quanto tempo. CSF é a função no NIST CSF 2.0: GV = governar, PR = proteger, DE = detectar, RC = recuperar.
+
+| Público | Ação | Prazo | CSF | ATT&CK / caso |
+|---|---|---|---|---|
+| SOC | **Entrada:** alertar quando wscript, cscript, mshta, PowerShell ou msiexec executarem .js, .vbs, .hta ou instaladores vindos de Downloads, Temp ou .zip, com processo pai navegador (chrome, msedge, firefox) ou explorer.exe [13]; e quando PowerShell ou mshta com URL ou comando codificado for aberto pela janela Executar (variante em que a página pede ao usuário que cole um comando). Com o SocGholish fora do ar [12], não depender só do wscript. | 72 h | DE | T1189, T1204.002, T1204.004, T1059.007, T1059.001, T1218.005 |
+| SOC | **Meio:** acesso ao LSASS; beacons de Cobalt Strike; PsExec ou RDP saindo de estações; acesso incomum a servidores críticos (num banco, os do core bancário); compressão de grandes volumes. | 30 dias | DE | T1003.001, T1071.001, T1569.002, T1021.001, T1078, T1560 |
+| SOC | **Fim:** MEGAsync ou upload grande para nuvem, EDR parado, vssadmin delete shadows, limpeza de logs. | 72 h | DE | T1567.002, T1562.001, T1490, T1070.001 |
+| SOC | **Busca retroativa:** IOCs do Anexo A nos últimos 90 dias (hashes no EDR; domínios, IPs e URL em DNS, proxy e firewall), sem virar alerta ativo. Consultas prontas no Anexo B. | 72 h | DE | Seção 5 e Anexos A e B |
+| SOC | **Dark web:** monitorar sites de vazamento, fóruns e logs de infostealer por menções à empresa e credenciais de funcionários (fontes, frequência e regras na seção 9). | Início em 30 dias; diário | DE | Pior caso e derivado |
+| Blue Team | GPO para abrir scripts no Bloco de Notas (72 h). AppLocker/WDAC contra arquivos baixados pelo navegador (30 dias). No proxy e no DNS, bloquear download de .js, .hta e .zip com script e acesso a domínios recém-registrados (30 dias). Restringir PowerShell (Constrained Language Mode) e a janela Executar para quem não tem função técnica (30 dias). Segmentação, tiering de contas e PAM (90 dias). | 72 h / 30 / 90 dias | PR | T1204.002, T1021.001, T1078, T1562.001 |
+| TI | Bloquear MEGAsync e nuvens não aprovadas (72 h). Testar a restauração dos backups (30 dias). Confirmar que Windows e Office estão com as atualizações que corrigem ou mitigam as CVEs da seção 5 (30 dias). Corrigir VPN e gateways expostos à internet, priorizando CVEs do KEV (30 dias). Backups imutáveis e offline (90 dias). | 72 h / 30 / 90 dias | PR, RC | T1567.002, T1490; CVE-2017-0199, CVE-2025-9491 |
+| Service Desk | Avisar a todos: o navegador nunca pede atualização por uma página (72 h). Adotar o playbook de triagem abaixo e treinar os atendentes (72 h). Confirmar toda troca de senha ou MFA ligando de volta para o número cadastrado no RH, nunca para um número informado por quem pede (30 dias). | 72 h / 30 dias | PR, DE | Vetor do caso [1]; cenário derivado |
+| Gestão | Plano de resposta com os prazos legais de notificação do país e do setor (30 dias). Política de resgate com checagem OFAC [6] (90 dias). | 30 / 90 dias | GV | Cenário pior caso |
+
+**Playbook de triagem do Service Desk.** Usar quando um usuário disser que executou uma "atualização" oferecida por um site, ou quando o SOC avisar de um alerta de Entrada. Na CNA, esse foi o primeiro passo de um ataque que só apareceu 16 dias depois [1]; agir nos primeiros minutos é a melhor chance de pará-lo. Os passos 1 a 3 devem ser feitos durante a própria ligação.
+
+| # | Passo | Como fazer e por quê | Prazo |
+|---|---|---|---|
+| 1 | Desconectar a máquina da rede, sem desligá-la | Orientar o usuário a tirar o cabo e desligar o Wi-Fi. Não desligar nem hibernar: a memória guarda evidências. Se o SOC puder isolar a máquina pelo EDR, preferir isso, porque o isolamento mantém a telemetria. | Na ligação |
+| 2 | Abrir chamado de severidade alta e escalar ao SOC | Ligar para o plantão do SOC, sem esperar a fila. Informar nome da máquina, usuário e se o usuário tem acesso privilegiado. | Até 15 min |
+| 3 | Registrar o que aconteceu | Hora aproximada, site visitado (endereço completo, se possível), nome do arquivo (por exemplo, Update.js ou um .zip), o que apareceu na tela e se o usuário digitou alguma senha. Não pedir que ele abra o arquivo de novo. | Na ligação |
+| 4 | Preservar evidências | Não reiniciar, reinstalar, rodar antivírus manual nem apagar o arquivo; isso destrói vestígios que o SOC precisa. Não entrar na máquina com conta administrativa: o atacante pode capturar essa credencial, como fez na CNA [1]. | Até a liberação do SOC |
+| 5 | Pedir ao Blue Team reset de credenciais e revisão de logins | Trocar a senha do usuário a partir de outra máquina, revogar sessões e tokens de MFA e revisar os logins da conta desde a hora registrada no passo 3. Incluir qualquer conta que tenha sido usada naquela máquina. | Até 1 h |
+| 6 | Fechar só com aval do SOC | A máquina volta à rede só depois da análise do SOC ou da reinstalação feita por ele. Registrar no chamado o resultado e o que o usuário relatou. | Após análise |
+
+## 9. Dark web: achados e proposta de monitoramento
+
+**Como foi feita a coleta.** Nesta versão a coleta foi passiva e indireta: relatórios que descrevem a infraestrutura Tor do grupo. Não houve acesso direto a fóruns nem interação com atores; isso depende das regras de coleta abaixo e de aprovação do Jurídico.
+
+| Pergunta | Achado | Fonte | Confiança |
+|---|---|---|---|
+| Os dados da CNA foram publicados? | Não há registro. Com o FBI e a Mega, a CNA tomou o controle da conta usada na exfiltração e recuperou os dados; a investigação não achou sinal de que tenham sido vistos ou repassados. | [1] | Média (B2; a fonte é a vítima) |
+| Como o grupo usa a dark web? | Na fase Hades/Phoenix, o ransomware era privado: ausente de fóruns e mercados e sem site de vazamento central. Cada vítima recebia um site Tor próprio, com ID do Tox para negociar. Por isso o Phoenix não aparece em agregadores. Como afiliado (desde 2022), as vítimas surgem no site do programa usado, sem o nome do Evil Corp. | [9][10][22] | Média [CON] |
+| Os .onion do Anexo A ainda servem? | São sites de vítimas do Hades de 2021. Servem só para busca retroativa em logs de proxy. O status atual não foi verificado (sem acesso à rede Tor nesta versão), e ninguém deve acessá-los. | [9] | Média [CON] |
+
+**O que isso muda para as empresas.** A dark web dificilmente avisa antes de um ataque deste grupo: na fase estudada, o Evil Corp não anunciava em fóruns e só expunha a vítima depois da cifragem. O que a dark web pode mostrar com antecedência é o que vem antes do ataque: credenciais de funcionários em logs de infostealer e acesso à rede à venda por corretores de acesso inicial. A proposta abaixo prioriza isso.
+
+| Fonte | O que procurar | Frequência | Se encontrar |
+|---|---|---|---|
+| Logs de infostealer (Hudson Rock, Russian Market, canais de Telegram) | Credenciais e cookies de sessão com domínio da empresa, de VPN, M365 e sistemas internos. | Diário, automático | Service Desk troca a senha e revoga sessões (playbook, passo 5); SOC revisa os logins da conta. |
+| Fóruns de acesso inicial (RAMP, XSS, Exploit) | Venda de acesso a empresa com setor, país, faturamento, número de máquinas ou VPN compatíveis com a sua. | Semanal | Incidente de severidade alta; caça com o Anexo B e troca das credenciais privilegiadas. |
+| Sites de vazamento de ransomware (agregadores e Tor) | Nome e domínio da empresa, de fornecedores críticos e de concorrentes do setor. | Diário, alerta automático | Gestão aciona o plano de resposta e as notificações legais (seção 8); se for fornecedor, revisar os acessos de terceiros. |
+| Telegram e sites de paste | Bases de clientes, kits de phishing com a marca da empresa e ofertas de falso suporte. | Diário | Pedido de remoção e aviso a clientes e funcionários (cenário derivado, seção 7). |
+| Fóruns e canais de distribuição de malware | Novos kits de falsa atualização e campanhas contra a região ou o setor da empresa. | Semanal | Atualizar os alertas de Entrada (seção 8) e o PIR 2 na próxima versão. |
+
+**Regras de coleta.** Acesso só por ambiente isolado (máquina virtual descartável, fora da rede da empresa), com identidades de pesquisa aprovadas pelo Jurídico e nunca com e-mail, IP ou credencial da empresa. Coleta passiva: não comprar dados nem acessos, não negociar e não pagar nada a atores, até porque o Evil Corp é sancionado pela OFAC [6][24]. Não baixar bases com dados pessoais sem aprovação do Jurídico. Cada achado é registrado com captura de tela, hash, data e hora em UTC, para preservar a cadeia de custódia. Para fóruns fechados, o caminho mais seguro e rápido é um fornecedor de CTI com acesso já estabelecido. Os achados alimentam as PIRs da próxima versão.
+
+## 10. Referências (acesso em 21–22/11/2026)
+
+- [1] CNA / Norton Rose Fulbright, notificação legal, 08/07/2021. <https://agportal-s3bucket.s3.amazonaws.com/databreach/BreachM10476.pdf>
+- [2] BleepingComputer, 25/03/2021. <https://bleepingcomputer.com/news/security/insurance-giant-cna-hit-by-new-phoenix-cryptolocker-ransomware/>
+- [3] BleepingComputer, 09/07/2021. <https://bleepingcomputer.com/news/security/insurance-giant-cna-reports-data-breach-after-ransomware-attack/>
+- [4] BleepingComputer, 22/07/2021. <https://bleepingcomputer.com/news/security/ransomware-gang-breached-cna-s-network-via-fake-browser-update/>
+- [5] Cybersecurity Dive (cita Bloomberg), 21/05/2021. <https://cybersecuritydive.com/news/cna-financial-ransomware-payment-treasury-sanctions/600591/>
+- [6] U.S. Treasury / OFAC, 05/12/2019. <https://home.treasury.gov/news/press-releases/sm845>
+- [7] CrowdStrike, 18/03/2021. <https://crowdstrike.com/en-us/blog/hades-ransomware-successor-to-indrik-spiders-wastedlocker/>
+- [8] SentinelLabs, 23/02/2022. <https://sentinelone.com/labs/sanctions-be-damned-from-dridex-to-macaw-the-evolution-of-evil-corp/>
+- [9] Sophos CTU, 2021. <https://sophos.com/en-us/blog/hades-ransomware-operators-use-distinctive-tactics-and-infrastructure>
+- [10] Sophos CTU, perfil GOLD WINTER. <https://sophos.com/en-us/threat-profiles/gold-winter>
+- [11] BleepingComputer, 01/10/2024. <https://bleepingcomputer.com/news/security/evil-corp-hit-with-new-sanctions-bitpaymer-ransomware-charges/>
+- [12] Proofpoint, "Sayonara SocGholish", 06/2026. <https://proofpoint.com/us/blog/threat-insight/sayonara-socgholish-operation-endgame-disrupts-major-cybercrime-operation>
+- [13] Red Canary, Threat Detection Report: SocGholish. <https://redcanary.com/threat-detection-report/threats/socgholish/>
+- [17] Trellix, KB94562 "Trellix Insights: Phoenix CryptoLocker ransomware". <https://support.trellix.com/s/article/KB94562>
+- [18] Joe Sandbox, análise 376841 (Control.exe), 03/2021. <https://joesandbox.com/analysis/376841/0/html>
+- [19] BlackBerry, "Threat Thursday: BlackBerry Protect vs. Phoenix Cryptolocker", 04/2021. <https://blogs.blackberry.com/en/2021/04/threat-thursday-blackberry-protect-vs-phoenix-cryptolocker>
+- [20] Lawrence Abrams (BleepingComputer), post no X sobre a amostra usada contra a CNA, 28/03/2021. Arquivado em <https://tweettioc.com/list/id/6060fcc5b88874129917e5f2>
+- [21] NCC Group, "WastedLocker: a new ransomware variant developed by the Evil Corp group", 23/06/2020. <https://nccgroup.com/research/wastedlocker-a-new-ransomware-variant-developed-by-the-evil-corp-group/>
+- [22] Mandiant, "To HADES and Back: UNC2165 Shifts to LOCKBIT to Evade Sanctions", 02/06/2022. <https://cloud.google.com/blog/topics/threat-intelligence/unc2165-shifts-to-evade-sanctions>
+- [23] BushidoToken, "Tracking Adversaries: EvilCorp, the RansomHub affiliate", 04/2025. <https://blog.bushidotoken.net/2025/04/tracking-adversaries-evilcorp-ransomhub.html>
+- [24] U.S. Treasury / OFAC, 01/10/2024. <https://home.treasury.gov/news/press-releases/jy2623>
+- [25] MITRE ATT&CK, grupo G0119 e software S1124 (consulta em 22/11/2026). <https://attack.mitre.org/groups/G0119/>; <https://attack.mitre.org/software/S1124/>
+- [26] Kiteworks, resumo do relatório da Intel 471 sobre ameaças na América Latina, 03/2026. <https://kiteworks.com/es/gestion-de-riesgos-de-ciberseguridad/panorama-de-amenazas-ciberneticas-en-america-latina-2026-informe-intel-471/>
+- [29] Proofpoint, "Dridex Campaigns Hitting Millions of Recipients Using Unpatched Microsoft Zero-Day", 10/04/2017 (atualizado em 11/04/2017). <https://proofpoint.com/us/threat-insight/post/dridex-campaigns-millions-recipients-unpatched-microsoft-zero-day>
+- [30] Trend Micro ZDI, análise do ZDI-CAN-25373 (atalhos .lnk), 03/2025. <https://trendmicro.com/en_us/research/25/c/windows-shortcut-zero-day-exploit.html>
+- [31] BleepingComputer, "Microsoft mitigates Windows LNK flaw exploited as zero-day", 03/12/2025. <https://bleepingcomputer.com/news/microsoft/microsoft-mitigates-windows-lnk-flaw-exploited-as-zero-day/>
+- [32] NVD (CVE-2017-0199 e CVE-2025-9491) e catálogo KEV da CISA (consulta em 22/11/2026). <https://nvd.nist.gov>; <https://cisa.gov/known-exploited-vulnerabilities-catalog>
+- [33] Google Threat Intelligence Group, "Diverse Threat Actors Exploiting Critical WinRAR Vulnerability CVE-2025-8088", 27/01/2026. <https://cloud.google.com/blog/topics/threat-intelligence/exploiting-critical-winrar-vulnerability>
+- [34] GuidePoint Security, "RansomSnub: RansomHub's Affiliate Confusion", 04/2025. <https://guidepointsecurity.com/blog/ransomsnub-ransomhubs-affiliate-confusion/>
+- [37] Security Affairs, "Chilean bank BancoEstado hit by REVil ransomware", 07/09/2020. <https://securityaffairs.com/108014/cyber-crime/bancoestado-ransomware.html>
+- [38] ComputerWeekly, "Ransomware attack on major Chinese lender disrupts financial markets", 11/2023. <https://computerweekly.com/news/366559013/Ransomware-attack-on-major-Chinese-lender-disrupts-financial-markets>
+- [39] CrowdStrike, "Authorities Indict INDRIK SPIDER Members and Detail Ties to BITWISE SPIDER and Russian State", 10/2024. <https://crowdstrike.com/en-us/blog/authorities-indict-indrik-spider-members-detail-ties-bitwise-spider-russian-state/>
+- [40] CISA, FBI, MS-ISAC e ACSC, AA23-325A "#StopRansomware: LockBit 3.0 Ransomware Affiliates Exploit CVE 2023-4966 Citrix Bleed Vulnerability", 21/11/2023. <https://cisa.gov/news-events/cybersecurity-advisories/aa23-325a>
+
+## Anexo A – IOCs atômicos
+
+Uso: busca retroativa (seção 8). Os indicadores de rede são de 2021 e podem ter mudado de dono; não use para bloqueio ou alerta sem revalidar (por exemplo, no VirusTotal ou com o FS-ISAC). Hashes não expiram, mas só detectam a mesma amostra. Na coluna Validade, "Permanente" vale para hashes e "Retroativa" significa só busca no histórico.
+
+Os 31 indicadores estão em [iocs/2026-11-cna-phoenix-locker.csv](../iocs/2026-11-cna-phoenix-locker.csv). Nesta versão, domínios, IPs e URL estão neutralizados (`[.]` e `hxxps`) também no CSV.
+
+## Anexo B – Consultas para a busca retroativa
+
+As seis consultas KQL (B1 a B6) estão em [hunting/2026-11-cna-phoenix-locker.md](../hunting/2026-11-cna-phoenix-locker.md).
