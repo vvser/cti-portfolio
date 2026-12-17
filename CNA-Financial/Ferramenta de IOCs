@@ -1,0 +1,63 @@
+<#
+.SYNOPSIS
+    Neutraliza (defang), restaura (refang) ou extrai IOCs de um arquivo de texto.
+.EXAMPLE
+    .\ioc-tool.ps1 -Mode Extract -Path ..\iocs\2026-11-cna-phoenix-locker.csv
+.EXAMPLE
+    .\ioc-tool.ps1 -Mode Defang -Path entrada.txt
+.NOTES
+    Nao acessa a rede. A saida vai para o pipeline; nenhum arquivo e alterado.
+    Os dominios extraidos dependem de uma lista curta de TLDs: ajuste $tlds se precisar.
+#>
+param(
+    [Parameter(Mandatory = $true)][ValidateSet('Defang', 'Refang', 'Extract')][string]$Mode,
+    [Parameter(Mandatory = $true)][string]$Path
+)
+
+$ErrorActionPreference = 'Stop'
+$tlds = 'com|net|org|xyz|info|biz|ru|br|io|top|onion|me|site|online|club|shop'
+$ipPattern = '\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b'
+$domainPattern = "\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:$tlds)\b"
+
+function ConvertTo-RefangedText([string]$Text) {
+    $t = $Text -replace '\[\.\]|\(\.\)|\[dot\]', '.'
+    $t = $t -replace '\[:\]', ':'
+    $t -replace '\bhxxp', 'http'
+}
+
+function ConvertTo-DefangedText([string]$Text) {
+    # Restaura antes, para nao neutralizar duas vezes
+    $t = ConvertTo-RefangedText $Text
+    $t = $t -replace '\bhttp(s?)://', 'hxxp$1://'
+    $dots = { param($m) $m.Value.Replace('.', '[.]') }
+    $t = [regex]::Replace($t, $ipPattern, $dots)
+    [regex]::Replace($t, $domainPattern, $dots, 'IgnoreCase')
+}
+
+$content = [IO.File]::ReadAllText((Resolve-Path -LiteralPath $Path).ProviderPath)
+
+switch ($Mode) {
+    'Defang' { ConvertTo-DefangedText $content }
+    'Refang' { ConvertTo-RefangedText $content }
+    'Extract' {
+        $text = ConvertTo-RefangedText $content
+        $patterns = [ordered]@{
+            sha256  = '\b[a-f0-9]{64}\b'
+            sha1    = '\b[a-f0-9]{40}\b'
+            md5     = '\b[a-f0-9]{32}\b'
+            url     = 'https?://[^\s"''<>,]+'
+            ip      = $ipPattern
+            dominio = $domainPattern
+        }
+        foreach ($type in $patterns.Keys) {
+            [regex]::Matches($text, $patterns[$type], 'IgnoreCase') |
+                ForEach-Object { $_.Value.ToLowerInvariant() } |
+                Sort-Object -Unique |
+                ForEach-Object {
+                    $value = $_
+                    if ($type -in 'url', 'ip', 'dominio') { $value = ConvertTo-DefangedText $value }
+                    [pscustomobject]@{ tipo = $type; valor = $value }
+                }
+        }
+    }
+}
