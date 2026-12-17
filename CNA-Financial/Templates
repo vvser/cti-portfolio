@@ -1,0 +1,139 @@
+# Relatório de CTI: [título]
+
+**TLP:** [CLEAR / GREEN / AMBER / RED] | **Data:** [AAAA-MM-DD] | **Versão:** [1.0] | **Público:** [equipes]
+
+## 1. Resumo executivo
+
+[O que aconteceu, quem provavelmente fez (com confiança), por que importa e as 3 ações prioritárias.]
+
+## 2. Método
+
+| PIR | Resposta e confiança | Seção |
+|---|---|---|
+| PIR 1 – | | |
+
+| Fonte | Admiralty | Observação |
+|---|---|---|
+| [1] | | |
+
+## 3. Atribuição
+
+- **Diamond Model:** adversário, capacidade, infraestrutura, vítima.
+- **Hipóteses (ACH):**
+
+| Evidência | Peso | H1 | H2 | H3 |
+|---|---|:-:|:-:|:-:|
+| | | | | |
+
+- **O que mudaria a avaliação:**
+
+## 4. Cadeia de ataque
+
+Marcar cada fato como [OBS], visto neste ataque, ou [CON], conhecido do grupo em outros ataques.
+
+| Tática | Fato [OBS] | ATT&CK | Conhecido do grupo [CON] |
+|---|---|---|---|
+| | | | |
+
+## 5. Indicadores e vulnerabilidades
+
+| Indicador (neutralizado) | Tipo | Fonte | Data | Confiança |
+|---|---|---|---|---|
+| | | | | |
+
+## 6. Lacunas e vieses
+
+| Lacuna | Impacto | Como fechar |
+|---|---|---|
+| | | |
+
+## 7. Cenários
+
+| Cenário | Probabilidade (ICD 203) | Confiança | Sinal de alerta |
+|---|---|---|---|
+| | | | |
+
+## 8. Recomendações
+
+| Equipe | Ação | Prazo | ATT&CK |
+|---|---|---|---|
+| | | | |
+
+## 9. Referências
+
+
+
+
+# Perfil de ator: [nome]
+
+**TLP:** [ ] | **Última revisão:** [AAAA-MM-DD] | **Confiança geral:** [baixa / moderada / alta]
+
+| Item | Descrição | Fonte |
+|---|---|---|
+| Nomes por fornecedor | | |
+| ID no ATT&CK | | |
+| Origem e motivação | | |
+| Setores e regiões | | |
+| Ativo desde | | |
+
+## Linha do tempo
+
+| Data | Evento | Fonte |
+|---|---|---|
+| | | |
+
+## TTPs
+
+| Tática | Técnica | Procedimento | Fonte |
+|---|---|---|---|
+| | | | |
+
+## Ferramentas e malware
+
+| Nome | Uso | ID no ATT&CK |
+|---|---|---|
+| | | |
+
+## Relevância para a organização
+
+- **Intenção:**
+- **Capacidade:**
+- **Oportunidade:**
+
+## Lacunas
+
+
+
+
+# Avaliação de fontes e linguagem de probabilidade
+
+## Admiralty Code
+
+| Letra | Confiabilidade da fonte | Número | Credibilidade da informação |
+|---|---|---|---|
+| A | Totalmente confiável | 1 | Confirmada por outras fontes |
+| B | Geralmente confiável | 2 | Provavelmente verdadeira |
+| C | Razoavelmente confiável | 3 | Possivelmente verdadeira |
+| D | Geralmente não confiável | 4 | Duvidosa |
+| E | Não confiável | 5 | Improvável |
+| F | Não é possível avaliar | 6 | Não é possível avaliar |
+
+## Probabilidade (ICD 203)
+
+| Termo | Faixa |
+|---|---|
+| Quase nenhuma chance | 1–5% |
+| Muito improvável | 5–20% |
+| Improvável | 20–45% |
+| Chance equilibrada | 45–55% |
+| Provável | 55–80% |
+| Muito provável | 80–95% |
+| Quase certo | 95–99% |
+
+A confiança (baixa, moderada, alta) é informada à parte da probabilidade.
+
+## Registro
+
+| # | Fonte | Data | Nota | Fonte primária ou repasse? | Observação |
+|---|---|---|---|---|---|
+| 1 | | | | | |
