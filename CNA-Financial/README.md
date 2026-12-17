@@ -1,7 +1,3 @@
-# Portfólio de CTI | Vitoria Lacerda
-
-Análises de inteligência de ameaças cibernéticas com fontes abertas, do relatório à detecção.
-
 ## Caso em destaque: CNA Financial e o Phoenix Locker
 
 Em 2021, uma falsa atualização de navegador levou a 16 dias de intrusão e a um ataque de ransomware contra a seguradora CNA. O relatório responde quem provavelmente atacou, como, e o que cada equipe de uma empresa deveria fazer para barrar um ataque parecido.
