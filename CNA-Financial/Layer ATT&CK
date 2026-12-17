@@ -1,0 +1,33 @@
+{
+  "name": "CNA 2021 - Phoenix Locker (provável Evil Corp)",
+  "versions": { "attack": "20", "navigator": "5.1.0", "layer": "4.5" },
+  "domain": "enterprise-attack",
+  "description": "OBS = visto no ataque à CNA. CON = conhecido do grupo em outros ataques. Ver relatorios/2026-11-cna-phoenix-locker.md",
+  "sorting": 0,
+  "hideDisabled": false,
+  "techniques": [
+    { "techniqueID": "T1189", "color": "#e15759", "comment": "OBS: site legítimo ofereceu falsa atualização do navegador [1]", "enabled": true },
+    { "techniqueID": "T1204.002", "color": "#e15759", "comment": "OBS: funcionário executou o arquivo [1]", "enabled": true },
+    { "techniqueID": "T1078", "color": "#e15759", "comment": "OBS: uso de credenciais legítimas [1]", "enabled": true },
+    { "techniqueID": "T1039", "color": "#e15759", "comment": "OBS: dados copiados de 3 servidores [1]", "enabled": true },
+    { "techniqueID": "T1560", "color": "#e15759", "comment": "OBS: dados comprimidos antes do envio [1]", "enabled": true },
+    { "techniqueID": "T1567.002", "color": "#e15759", "comment": "OBS: exfiltração via MEGAsync [1]. CON: também em outros ataques [9]", "enabled": true },
+    { "techniqueID": "T1036", "color": "#e15759", "comment": "OBS: arquivo disfarçado de atualização [1]", "enabled": true },
+    { "techniqueID": "T1685", "color": "#e15759", "comment": "OBS: ferramentas de segurança desligadas em 20-21/03 [1]. No relatório: T1562.001", "enabled": true },
+    { "techniqueID": "T1490", "color": "#e15759", "comment": "OBS: backups apagados [1]. CON: vssadmin delete shadows [8][9]", "enabled": true },
+    { "techniqueID": "T1486", "color": "#e15759", "comment": "OBS: arquivos cifrados com extensão .phoenix [1][2]", "enabled": true },
+    { "techniqueID": "T1059.007", "color": "#f2b134", "comment": "CON: JavaScript executado pelo wscript, padrão do SocGholish [13]", "enabled": true },
+    { "techniqueID": "T1071.001", "color": "#f2b134", "comment": "CON: C2 do Cobalt Strike por HTTPS [7][9]", "enabled": true },
+    { "techniqueID": "T1003.001", "color": "#f2b134", "comment": "CON: Mimikatz [9]", "enabled": true },
+    { "techniqueID": "T1021.001", "color": "#f2b134", "comment": "CON: RDP [9]", "enabled": true },
+    { "techniqueID": "T1569.002", "color": "#f2b134", "comment": "CON: PsExec [9]", "enabled": true },
+    { "techniqueID": "T1685.005", "color": "#f2b134", "comment": "CON: limpeza de logs do Windows [9]. No relatório: T1070.001", "enabled": true }
+  ],
+  "legendItems": [
+    { "label": "OBS: observado no ataque à CNA", "color": "#e15759" },
+    { "label": "CON: conhecido do grupo em outros ataques", "color": "#f2b134" }
+  ],
+  "showTacticRowBackground": false,
+  "selectTechniquesAcrossTactics": true,
+  "selectSubtechniquesWithParent": false
+}
